@@ -20,6 +20,7 @@ TOKEN = config.get("token", "")
 CHAT_ID = config.get("chat_id", "")
 
 MENIT_SEBELUM = config.get("menit_sebelum", 5)
+JAM_PAGI = config.get("jam_pagi", "06:30")
 
 # mencatat pengingat yang sudah terkirim agar tidak dikirim berulang
 sudah_dikirim = set()
@@ -55,7 +56,7 @@ print("Telegram siap:", telegram_siap())
 
 root = tk.Tk()
 root.title("JadwalKu")
-root.geometry("500x400")
+root.geometry("500x440")
 
 label = tk.Label(root, font=("Segoe UI", 20))
 label.pack(pady=20)
@@ -113,6 +114,17 @@ def cek_pengingat(sekarang):
             )
 
 
+def cek_jadwal_pagi(sekarang):
+    pelajaran = pelajaran_hari_ini()
+    if not pelajaran:
+        return
+    jam_sekarang = sekarang.strftime("%H:%M")
+    kunci = (sekarang.date(), "jadwal_pagi")
+    if JAM_PAGI <= jam_sekarang < pelajaran[-1]["selesai"] and kunci not in sudah_dikirim:
+        sudah_dikirim.add(kunci)
+        kirim_telegram("Selamat pagi! " + teks_jadwal_hari_ini())
+
+
 def sorot_pelajaran(sekarang):
     jam_sekarang = sekarang.strftime("%H:%M")
     for iid in tabel.get_children():
@@ -143,13 +155,31 @@ def perbarui_info(sekarang):
     info.config(text=f"Berikutnya: {p['mapel']} pukul {p['mulai']} ({sisa})")
 
 
+def pelajaran_berlangsung(sekarang):
+    jam_sekarang = sekarang.strftime("%H:%M")
+    for p in pelajaran_hari_ini():
+        if p["mulai"] <= jam_sekarang < p["selesai"]:
+            return p
+    return None
+
+
+def perbarui_info_sekarang(sekarang):
+    p = pelajaran_berlangsung(sekarang)
+    if p is None:
+        info_sekarang.config(text="Tidak ada pelajaran yang sedang berlangsung")
+    else:
+        info_sekarang.config(text=f"Sedang berlangsung: {p['mapel']} (sampai {p['selesai']})")
+
+
 def perbarui_jam():
     sekarang = datetime.now()
     nama_hari = HARI [sekarang.weekday()]
     label.config(text=f"{nama_hari}, {sekarang:%H:%M:%S}")
     cek_pengingat(sekarang)
+    cek_jadwal_pagi(sekarang)
     sorot_pelajaran(sekarang)
     perbarui_info(sekarang)
+    perbarui_info_sekarang(sekarang)
     root.after(1000, perbarui_jam)
 
 tombol = tk.Button(root, text="Kirim Jadwal ke Telegram", command=kirim_jadwal_manual)
@@ -162,6 +192,9 @@ if telegram_siap():
     status.config(text="Telegram aktif")
 else:
     status.config(text="Telegram belum diatur (lihat config.json)")
+
+info_sekarang = tk.Label(root, font=("Segoe UI", 10, "bold"))
+info_sekarang.pack(pady=(4, 0))
 
 info = tk.Label(root, font=("Segoe UI", 10))
 info.pack(pady=4)
